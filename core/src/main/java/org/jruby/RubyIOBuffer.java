@@ -1268,6 +1268,9 @@ public class RubyIOBuffer extends RubyObject {
     @CRuby(value = "io_buffer_memmove", file = "io_buffer.c", note = "range checks")
     private static void validateCopyRange(ThreadContext context, ByteBuffer destBuffer, int offset, int sourceOffset,
                                           int sourceSize, int length) {
+        if (offset < 0 || sourceOffset < 0) throw argumentError(context, "Offset can't be negative!");
+        if (length < 0) throw argumentError(context, "Length can't be negative!");
+
         checkRange(context, destBuffer, offset, length);
 
         if ((long) sourceOffset + length > sourceSize) {
@@ -2027,28 +2030,17 @@ public class RubyIOBuffer extends RubyObject {
 
     @JRubyMethod(name = "copy")
     public IRubyObject copy(ThreadContext context, IRubyObject source) {
-        RubyIOBuffer sourceBuffer = (RubyIOBuffer) source;
-
-        return copy(context, sourceBuffer, 0, sourceBuffer.size, 0);
+        return copyFrom(context, castToBuffer(context, source), null, null, null);
     }
 
     @JRubyMethod(name = "copy")
     public IRubyObject copy(ThreadContext context, IRubyObject source, IRubyObject _offset) {
-        RubyIOBuffer sourceBuffer = (RubyIOBuffer) source;
-
-        int offset = toInt(context, _offset);
-
-        return copy(context, sourceBuffer, offset, sourceBuffer.size, 0);
+        return copyFrom(context, castToBuffer(context, source), _offset, null, null);
     }
 
     @JRubyMethod(name = "copy")
     public IRubyObject copy(ThreadContext context, IRubyObject source, IRubyObject _offset, IRubyObject _length) {
-        RubyIOBuffer sourceBuffer = (RubyIOBuffer) source;
-
-        int offset = toInt(context, _offset);
-        int length = toInt(context, _length);
-
-        return copy(context, sourceBuffer, offset, length, 0);
+        return copyFrom(context, castToBuffer(context, source), _offset, _length, null);
     }
 
     @JRubyMethod(name = "copy", required = 1, optional = 3, checkArity = false)
@@ -2070,13 +2062,7 @@ public class RubyIOBuffer extends RubyObject {
     }
 
     public IRubyObject copy(ThreadContext context, IRubyObject source, IRubyObject _offset, IRubyObject _length, IRubyObject _sourceOffset) {
-        RubyIOBuffer sourceBuffer = (RubyIOBuffer) source;
-
-        int offset = toInt(context, _offset);
-        int length = toInt(context, _length);
-        int sourceOffset = toInt(context, _sourceOffset);
-
-        return copy(context, sourceBuffer, offset, length, sourceOffset);
+        return copyFrom(context, castToBuffer(context, source), _offset, _length, _sourceOffset);
     }
 
     public IRubyObject copy(ThreadContext context, RubyIOBuffer source, int offset, int length, int sourceOffset) {
@@ -2103,6 +2089,44 @@ public class RubyIOBuffer extends RubyObject {
         return asFixnum(context, length);
     }
 
+    // Arguments that were not given are null.
+    @CRuby(value = "io_buffer_copy", file = "io_buffer.c")
+    private IRubyObject copyFrom(ThreadContext context, RubyIOBuffer source, IRubyObject _offset, IRubyObject _length,
+                                 IRubyObject _sourceOffset) {
+        ByteBuffer sourceBuffer = source.getBufferForReading(context);
+        int sourceSize = sourceBuffer.capacity();
+        int offset = _offset == null ? 0 : extractOffset(context, _offset);
+        int sourceOffset = extractSourceOffset(context, _sourceOffset, sourceSize);
+        int length = extractCopyLength(context, _length, sourceSize, sourceOffset);
+
+        bufferCopy(context, offset, sourceBuffer, sourceOffset, sourceSize, length);
+
+        return asFixnum(context, length);
+    }
+
+    @CRuby(value = "io_buffer_extract_copy_arguments", file = "io_buffer.c", note = "source offset")
+    private static int extractSourceOffset(ThreadContext context, IRubyObject _sourceOffset, int sourceSize) {
+        if (_sourceOffset == null) return 0;
+
+        int sourceOffset = extractOffset(context, _sourceOffset);
+
+        if (sourceOffset > sourceSize) {
+            throw argumentError(context, "The given source offset is bigger than the source itself!");
+        }
+
+        return sourceOffset;
+    }
+
+    // A missing or nil length copies the rest of the source.
+    @CRuby(value = "io_buffer_extract_copy_arguments", file = "io_buffer.c", note = "length")
+    private static int extractCopyLength(ThreadContext context, IRubyObject _length, int sourceSize, int sourceOffset) {
+        if (_length == null || _length.isNil()) return sourceSize - sourceOffset;
+
+        if (RubyNumeric.negativeInt(context, _length)) throw argumentError(context, "Length can't be negative!");
+
+        return toInt(context, _length);
+    }
+
     @CRuby(value = "io_buffer_memmove", file = "io_buffer.c")
     private void bufferCopy(ThreadContext context, int offset, ByteBuffer sourceBuffer, int sourceOffset, int sourceSize, int length) {
         ByteBuffer destBuffer = getBufferForWriting(context);
@@ -2125,14 +2149,14 @@ public class RubyIOBuffer extends RubyObject {
 
     @JRubyMethod(name = "get_string")
     public IRubyObject get_string(ThreadContext context, IRubyObject _offset) {
-        int offset = extractOffset(context, _offset);
+        int offset = extractOptionalOffset(context, _offset);
 
-        return getString(context, offset, size, ASCIIEncoding.INSTANCE);
+        return getString(context, offset, defaultLength(context, offset), ASCIIEncoding.INSTANCE);
     }
 
     @JRubyMethod(name = "get_string")
     public IRubyObject get_string(ThreadContext context, IRubyObject _offset, IRubyObject _length) {
-        int offset = extractOffset(context, _offset);
+        int offset = extractOptionalOffset(context, _offset);
         int length = extractLength(context, _length, offset);
 
         return getString(context, offset, length, ASCIIEncoding.INSTANCE);
@@ -2140,7 +2164,7 @@ public class RubyIOBuffer extends RubyObject {
 
     @JRubyMethod(name = "get_string")
     public IRubyObject get_string(ThreadContext context, IRubyObject _offset, IRubyObject _length, IRubyObject _encoding) {
-        int offset = extractOffset(context, _offset);
+        int offset = extractOptionalOffset(context, _offset);
         int length = extractLength(context, _length, offset);
         Encoding encoding = encodingService(context).getEncodingFromObject(_encoding);
 
@@ -2160,31 +2184,17 @@ public class RubyIOBuffer extends RubyObject {
 
     @JRubyMethod(name = "set_string")
     public IRubyObject set_string(ThreadContext context, IRubyObject _string) {
-        checkFrozen();
-
-        RubyString string = _string.convertToString();
-
-        return copy(context, string, 0, string.size(), 0);
+        return setString(context, _string, null, null, null);
     }
 
     @JRubyMethod(name = "set_string")
     public IRubyObject set_string(ThreadContext context, IRubyObject _string, IRubyObject _offset) {
-        checkFrozen();
-
-        RubyString string = _string.convertToString();
-        int offset = extractOffset(context, _offset);
-
-        return copy(context, string, offset, string.size(), 0);
+        return setString(context, _string, _offset, null, null);
     }
 
     @JRubyMethod(name = "set_string")
     public IRubyObject set_string(ThreadContext context, IRubyObject _string, IRubyObject _offset, IRubyObject _length) {
-        RubyString string = _string.convertToString();
-        int offset = extractOffset(context, _offset);
-        // a nil length copies the rest of the string, not the rest of the buffer
-        int length = _length.isNil() ? string.size() : extractLength(context, _length, offset);
-
-        return copy(context, string, offset, length, 0);
+        return setString(context, _string, _offset, _length, null);
     }
 
     @JRubyMethod(name = "set_string", required = 1, optional = 3, checkArity = false)
@@ -2206,12 +2216,24 @@ public class RubyIOBuffer extends RubyObject {
     }
 
     public IRubyObject set_string(ThreadContext context, IRubyObject _string, IRubyObject _offset, IRubyObject _length, IRubyObject _stringOffset) {
-        RubyString string = _string.convertToString();
-        int offset = toInt(context, _offset);
-        int stringOffset = toInt(context, _stringOffset);
-        int length = _length.isNil() ? string.size() - stringOffset : toInt(context, _length);
+        return setString(context, _string, _offset, _length, _stringOffset);
+    }
 
-        return copy(context, string, offset, length, stringOffset);
+    // Arguments that were not given are null.
+    @CRuby(value = "io_buffer_set_string", file = "io_buffer.c")
+    private IRubyObject setString(ThreadContext context, IRubyObject _string, IRubyObject _offset, IRubyObject _length,
+                                  IRubyObject _stringOffset) {
+        checkFrozen();
+
+        RubyString string = _string.convertToString();
+        int sourceSize = string.size();
+        int offset = _offset == null ? 0 : extractOffset(context, _offset);
+        int sourceOffset = extractSourceOffset(context, _stringOffset, sourceSize);
+        int length = extractCopyLength(context, _length, sourceSize, sourceOffset);
+
+        bufferCopy(context, offset, string.getByteList(), sourceOffset, sourceSize, length);
+
+        return asFixnum(context, length);
     }
 
     @JRubyMethod(name = "&")
