@@ -37,6 +37,12 @@ public class DynamicScopeGenerator {
     private static final NonBlockingHashMapLong<MethodHandle> specializedFactories = new NonBlockingHashMapLong<>();
     private static final ClassDefiningClassLoader CDCL = new OneShotClassLoader(Ruby.getClassLoader());
 
+    // HotSpot does not inline a method with more than 325 bytes of bytecode (FreqInlineSize).
+    // Up to 28 fields, every method with a field switch stays under that. Larger scopes split the
+    // switch into private methods of SWITCH_CHUNK fields each (under 190 bytes).
+    private static final int MAX_SINGLE_SWITCH = 28;
+    private static final int SWITCH_CHUNK = 16;
+
     public static final String SCOPES_PACKAGE = "org.jruby.runtime.scopes";
     public static final String SCOPES_PATH = SCOPES_PACKAGE.replaceAll("\\.", "/");
 
@@ -196,7 +202,7 @@ public class DynamicScopeGenerator {
                     iload(2); // depth
                     ifne(parentCall);
 
-                    if (size > 0) genGetSwitch(clsPath, newFields, this, 1);
+                    if (size > 0) genGet(clsPath, newFields, this, 1);
 
                     line(1);
 
@@ -223,7 +229,7 @@ public class DynamicScopeGenerator {
                     iload(3); // depth
                     ifne(parentCall);
 
-                    if (size > 0) genPutSwitch(clsPath, newFields, this, 2);
+                    if (size > 0) genPut(clsPath, newFields, this, 2);
 
                     line(4);
 
@@ -250,7 +256,7 @@ public class DynamicScopeGenerator {
                 defineMethod("getValueDepthZero", ACC_PUBLIC, sig(IRubyObject.class, int.class), new CodeBlock() {{
                     line(7);
 
-                    if (size > 0) genGetSwitch(clsPath, newFields, this, 1);
+                    if (size > 0) genGet(clsPath, newFields, this, 1);
 
                     line(8);
 
@@ -261,13 +267,37 @@ public class DynamicScopeGenerator {
                 defineMethod("setValueDepthZeroVoid", ACC_PUBLIC, sig(void.class, IRubyObject.class, int.class), new CodeBlock() {{
                     line(9);
 
-                    if (size > 0) genPutSwitch(clsPath, newFields, this, 2);
+                    if (size > 0) genPut(clsPath, newFields, this, 2);
 
                     line(10);
 
                     invokestatic(clsPath, "sizeError", sig(RuntimeException.class));
                     athrow();
                 }});
+
+                // the parts of a large switch
+                if (size > MAX_SINGLE_SWITCH) {
+                    for (int start = 0; start < size; start += SWITCH_CHUNK) {
+                        final int from = start;
+                        final int to = Math.min(size, start + SWITCH_CHUNK);
+
+                        defineMethod(getChunkName(from), ACC_PRIVATE, sig(IRubyObject.class, int.class), new CodeBlock() {{
+                            // line numbers for get chunks are 400 + first offset
+                            line(400 + from);
+                            genGetSwitch(clsPath, newFields, from, to, this, 1);
+                            invokestatic(clsPath, "sizeError", sig(RuntimeException.class));
+                            athrow();
+                        }});
+
+                        defineMethod(setChunkName(from), ACC_PRIVATE, sig(void.class, IRubyObject.class, int.class), new CodeBlock() {{
+                            // line numbers for set chunks are 500 + first offset
+                            line(500 + from);
+                            genPutSwitch(clsPath, newFields, from, to, this, 2);
+                            invokestatic(clsPath, "sizeError", sig(RuntimeException.class));
+                            athrow();
+                        }});
+                    }
+                }
 
                 // utilities
 
@@ -364,17 +394,74 @@ public class DynamicScopeGenerator {
         }
     }
 
-    private static void genGetSwitch(String clsPath, String[] newFields, CodeBlock block, int offsetVar) {
+    private static String getChunkName(int from) {
+        return "getValueFrom" + from;
+    }
+
+    private static String setChunkName(int from) {
+        return "setValueFrom" + from;
+    }
+
+    private static void genGet(String clsPath, String[] newFields, CodeBlock block, int offsetVar) {
+        if (newFields.length <= MAX_SINGLE_SWITCH) {
+            genGetSwitch(clsPath, newFields, 0, newFields.length, block, offsetVar);
+            return;
+        }
+
+        LabelNode[] chunks = genChunkSwitch(newFields.length, block, offsetVar);
+        for (int i = 0; i < chunks.length - 1; i++) {
+            block.label(chunks[i]);
+            block.aload(0);
+            block.iload(offsetVar);
+            block.invokespecial(clsPath, getChunkName(i * SWITCH_CHUNK), sig(IRubyObject.class, int.class));
+            block.areturn();
+        }
+        block.label(chunks[chunks.length - 1]);
+    }
+
+    private static void genPut(String clsPath, String[] newFields, CodeBlock block, int offsetVar) {
+        if (newFields.length <= MAX_SINGLE_SWITCH) {
+            genPutSwitch(clsPath, newFields, 0, newFields.length, block, offsetVar);
+            return;
+        }
+
+        LabelNode[] chunks = genChunkSwitch(newFields.length, block, offsetVar);
+        for (int i = 0; i < chunks.length - 1; i++) {
+            block.label(chunks[i]);
+            block.aload(0);
+            block.aload(1);
+            block.iload(offsetVar);
+            block.invokespecial(clsPath, setChunkName(i * SWITCH_CHUNK), sig(void.class, IRubyObject.class, int.class));
+            block.voidreturn();
+        }
+        block.label(chunks[chunks.length - 1]);
+    }
+
+    // Switches on offset / SWITCH_CHUNK. Returns a label per chunk and then the default label,
+    // which the caller places last.
+    private static LabelNode[] genChunkSwitch(int size, CodeBlock block, int offsetVar) {
+        int count = (size + SWITCH_CHUNK - 1) / SWITCH_CHUNK;
+        LabelNode[] labels = new LabelNode[count + 1];
+        for (int i = 0; i <= count; i++) {
+            labels[i] = new LabelNode(new Label());
+        }
+        block.iload(offsetVar);
+        block.bipush(SWITCH_CHUNK);
+        block.idiv();
+        block.tableswitch(0, count - 1, labels[count], Arrays.copyOf(labels, count));
+        return labels;
+    }
+
+    private static void genGetSwitch(String clsPath, String[] newFields, int from, int to, CodeBlock block, int offsetVar) {
         LabelNode defaultError = new LabelNode(new Label());
-        int size = newFields.length;
-        LabelNode[] cases = new LabelNode[size];
-        for (int i = 0; i < size; i++) {
+        LabelNode[] cases = new LabelNode[to - from];
+        for (int i = 0; i < cases.length; i++) {
             cases[i] = new LabelNode(new Label());
         }
         block.iload(offsetVar);
-        block.tableswitch(0, size - 1, defaultError, cases);
-        for (int i = 0; i < size; i++) {
-            block.label(cases[i]);
+        block.tableswitch(from, to - 1, defaultError, cases);
+        for (int i = from; i < to; i++) {
+            block.label(cases[i - from]);
             block.aload(0);
             block.getfield(clsPath, newFields[i], ci(IRubyObject.class));
             block.areturn();
@@ -382,17 +469,16 @@ public class DynamicScopeGenerator {
         block.label(defaultError);
     }
 
-    private static void genPutSwitch(String clsPath, String[] newFields, CodeBlock block, int offsetVar) {
+    private static void genPutSwitch(String clsPath, String[] newFields, int from, int to, CodeBlock block, int offsetVar) {
         LabelNode defaultError = new LabelNode(new Label());
-        int size = newFields.length;
-        LabelNode[] cases = new LabelNode[size];
-        for (int i = 0; i < size; i++) {
+        LabelNode[] cases = new LabelNode[to - from];
+        for (int i = 0; i < cases.length; i++) {
             cases[i] = new LabelNode(new Label());
         }
         block.iload(offsetVar);
-        block.tableswitch(0, size - 1, defaultError, cases);
-        for (int i = 0; i < size; i++) {
-            block.label(cases[i]);
+        block.tableswitch(from, to - 1, defaultError, cases);
+        for (int i = from; i < to; i++) {
+            block.label(cases[i - from]);
             block.aload(0);
             block.aload(1);
             block.putfield(clsPath, newFields[i], ci(IRubyObject.class));

@@ -1956,6 +1956,24 @@ modes.each do |mode|
       RUBY
     end
 
+    it "reads and writes every local of a method with many locals and a block" do
+      # With f and r, the scopes have 33 and 42 locals: the last part of the split switch has 1 or 10 fields
+      [31, 40].each do |count|
+        vars = (0...count).map { |i| "v#{i}" }
+        last = count - 1
+        run(<<~RUBY) { expect(it).to eq((0...last).to_a + [last + 2, 20, last - 1]) }
+          def __many_locals
+            #{vars.map.with_index { |v, i| "#{v} = #{i}" }.join("; ")}
+            f = proc { v#{last} += 1; v20 }
+            f.call
+            r = f.call
+            [#{vars.join(", ")}, r, binding.local_variable_get(:v#{last - 1})]
+          end
+          __many_locals
+        RUBY
+      end
+    end
+
     # See https://github.com/jruby/jruby/issues/9531
     it "propagates keywords through multi-dispatch Class#new + #initialize" do
       looped = 3.times.map { Time.new("2023-05-08 10:21:21", in: "UTC")}
