@@ -4568,6 +4568,40 @@ public class RubyString extends RubyObject implements CharSequence, EncodingCapa
 
     @JRubyMethod
     public IRubyObject setbyte(ThreadContext context, IRubyObject index, IRubyObject val) {
+        if (index instanceof RubyFixnum idx && val instanceof RubyFixnum byteValue) {
+            return setbyteFixnum(context, idx, byteValue);
+        }
+        return setbyteSlow(context, index, val);
+    }
+
+    /**
+     * Fast path for callers that already know the index and value are Fixnums.
+     */
+    public final IRubyObject setbyteFixnum(ThreadContext context, RubyFixnum index, RubyFixnum val) {
+        long i = index.getValue();
+        if (i >= 0 && i < value.getRealSize()) {
+            setbyteDirect((int) i, (byte) val.getValue());
+            return val;
+        }
+        return setbyteSlow(context, index, val);
+    }
+
+    private void setbyteDirect(int index, byte b) {
+        if (shareLevel == SHARE_LEVEL_NONE && !isChilled() && !isFrozen()) {
+            value.invalidate();
+            clearCodeRange();
+            value.getUnsafeBytes()[index] = b;
+            return;
+        }
+        setbyteShared(index, b);
+    }
+
+    private void setbyteShared(int index, byte b) {
+        modifyAndClearCodeRange();
+        value.getUnsafeBytes()[index] = b;
+    }
+
+    private IRubyObject setbyteSlow(ThreadContext context, IRubyObject index, IRubyObject val) {
         int i = toInt(context, index);
         int normalizedIndex = checkIndexForRef(context, i, value.getRealSize());
         RubyInteger v = val.convertToInteger();

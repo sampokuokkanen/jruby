@@ -92,6 +92,27 @@ describe "String#setbyte" do
     -> { "a".setbyte(0,'a') }.should.raise(TypeError)
   end
 
+
+  it "calls an overridden setbyte on a String subclass" do
+    subclass = Class.new(String) do
+      def setbyte(index, value)
+        @overridden = true
+        super
+      end
+    end
+
+    setter = ->(str, index, value) { str.setbyte(index, value) }
+    plain = "abcd"
+    setter.call(plain, 0, 65)
+
+    str = subclass.new("wxyz")
+    setter.call(str, 0, 66)
+
+    plain.should == "Abcd"
+    str.should == "Bxyz"
+    str.instance_variable_get(:@overridden).should == true
+  end
+
   it "calls #to_int to convert the index" do
     index = mock("setbyte index")
     index.should_receive(:to_int).and_return(1)

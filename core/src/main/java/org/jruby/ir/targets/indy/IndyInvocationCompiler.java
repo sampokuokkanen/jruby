@@ -19,6 +19,7 @@ import org.jruby.runtime.MethodIndex;
 import org.jruby.runtime.ThreadContext;
 import org.jruby.runtime.builtin.IRubyObject;
 import org.jruby.runtime.invokedynamic.MathLinker;
+import org.jruby.runtime.invokedynamic.StringLinker;
 import org.jruby.util.CodegenUtils;
 import org.jruby.util.JavaNameMangler;
 
@@ -59,6 +60,8 @@ public class IndyInvocationCompiler implements InvocationCompiler {
             } else if (arity == 1 && MethodIndex.hasFastFixnumOps(id) && !ThreadContext.hasKeywords(flags)) {
                 // an operator like a + b; a literal Fixnum argument goes through invokeOtherOneFixnum instead
                 compiler.adapter.invokedynamic("fixnumBinaryOperator:" + JavaNameMangler.mangleMethodName(id), sig(JVM.OBJECT, params(ThreadContext.class, JVM.OBJECT, JVM.OBJECT, JVM.OBJECT, arity)), MathLinker.FIXNUM_BINARY_OPERATOR_BOOTSTRAP, flags, file, compiler.getLastLine());
+            } else if (arity == 2 && call.getCallType() == CallType.NORMAL && "setbyte".equals(id) && !ThreadContext.hasKeywords(flags)) {
+                compiler.adapter.invokedynamic("setbyte:" + JavaNameMangler.mangleMethodName(id), sig(JVM.OBJECT, params(ThreadContext.class, JVM.OBJECT, JVM.OBJECT, JVM.OBJECT, arity)), StringLinker.SETBYTE_BOOTSTRAP, flags, file, compiler.getLastLine());
             } else {
                 compiler.adapter.invokedynamic("invoke:" + JavaNameMangler.mangleMethodName(id), sig(JVM.OBJECT, params(ThreadContext.class, JVM.OBJECT, JVM.OBJECT, JVM.OBJECT, arity)), NormalInvokeSite.BOOTSTRAP, false, flags, file, compiler.getLastLine());
             }
