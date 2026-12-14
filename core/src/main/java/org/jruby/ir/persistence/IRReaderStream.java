@@ -312,6 +312,7 @@ public class IRReaderStream implements IRReaderDecoder, IRPersistenceValues {
             case LOAD_BLOCK_IMPLICIT_CLOSURE: return LoadBlockImplicitClosureInstr.decode(this);
             case LOAD_IMPLICIT_CLOSURE: return LoadImplicitClosureInstr.decode(this);
             case LINE_NUM: return LineNumberInstr.decode(this);
+            case SOURCE_SPAN: return SourceSpanInstr.decode(this);
             case MASGN_OPT: return OptArgMultipleAsgnInstr.decode(this);
             case MASGN_REQD: return ReqdArgMultipleAsgnInstr.decode(this);
             case MASGN_REST: return RestArgMultipleAsgnInstr.decode(this);

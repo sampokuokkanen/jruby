@@ -114,6 +114,7 @@ import static org.jruby.api.Convert.asFixnum;
 import static org.jruby.api.Convert.asFloat;
 import static org.jruby.api.Convert.toDouble;
 import static org.jruby.api.Convert.toInt;
+import static org.jruby.api.Create.newArray;
 import static org.jruby.api.Create.newString;
 import static org.jruby.api.Convert.asSymbol;
 import static org.jruby.api.Define.defineClass;
@@ -556,6 +557,22 @@ public class RubyThread extends RubyObject implements ExecutionContext {
         private final RubyStackTraceElement element;
 
         private transient RubyString baseLabel = null;
+        /** For a Java core method frame, the Ruby frame which called it, used for #syntax_tree. */
+        private transient Location rubyCaller = null;
+
+        private boolean isJavaFrame() {
+            return element.getFileName().endsWith(".java");
+        }
+
+        /**
+         * Internal: the Location whose source #syntax_tree should look at; self for Ruby frames, the calling
+         * Ruby frame for Java core method frames (like CRuby, which reports the caller for C frames), or nil.
+         */
+        @JRubyMethod(name = "__syntax_tree_location__", visibility = PRIVATE)
+        public IRubyObject __syntax_tree_location__(ThreadContext context) {
+            if (!isJavaFrame()) return this;
+            return rubyCaller == null ? context.nil : rubyCaller;
+        }
         private transient RubyString label = null;
 
         public Location(Ruby runtime, RubyClass klass, RubyStackTraceElement element) {
@@ -590,6 +607,17 @@ public class RubyThread extends RubyObject implements ExecutionContext {
             return base_label(context);
         }
 
+        /**
+         * Internal: [byte_offset, byte_length] of the node executing in this frame, or nil if unknown.
+         * Used by Thread::Backtrace::Location#syntax_tree (see jruby/kernel/thread.rb).
+         */
+        @JRubyMethod(name = "__source_span__", visibility = PRIVATE)
+        public IRubyObject __source_span__(ThreadContext context) {
+            int start = element.getSourceStart();
+            if (start < 0) return context.nil;
+            return newArray(context, asFixnum(context, start), asFixnum(context, element.getSourceLength()));
+        }
+
         @JRubyMethod
         public IRubyObject lineno(ThreadContext context) {
             return asFixnum(context, element.getLineNumber());
@@ -618,8 +646,15 @@ public class RubyThread extends RubyObject implements ExecutionContext {
 
             final RubyClass locationClass = runtime.getLocation();
             IRubyObject[] ary = new IRubyObject[length];
-            for ( int i = 0; i < length; i++ ) {
-                ary[i] = new Location(runtime, locationClass, elements[i + offset]);
+            Location rubyCaller = null;
+            for ( int i = length - 1; i >= 0; i-- ) {
+                Location location = new Location(runtime, locationClass, elements[i + offset]);
+                if (location.isJavaFrame()) {
+                    location.rubyCaller = rubyCaller;
+                } else {
+                    rubyCaller = location;
+                }
+                ary[i] = location;
             }
 
             return RubyArray.newArrayNoCopy(runtime, ary);

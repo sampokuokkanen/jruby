@@ -123,7 +123,7 @@ class EnsureBlockInfo {
         builder.addInstr(new LabelInstr(ii.getRenamedLabel(bodyStart)));
         builder.addInstr(new ExceptionRegionStartMarkerInstr(bodyRescuer));
         for (Instr instr: instrs) {
-            Instr clonedInstr = instr.clone(ii);
+            Instr clonedInstr = CallBase.copySourceSpan(instr, instr.clone(ii));
             if (clonedInstr instanceof CallBase) {
                 CallBase call = (CallBase)clonedInstr;
                 Operand block = call.getClosureArg(NullBlock.INSTANCE);

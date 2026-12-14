@@ -20,13 +20,17 @@ public final class BacktraceElement implements Cloneable {
 
     @Override
     public BacktraceElement clone() {
-        return new BacktraceElement(method, filename, line);
+        BacktraceElement clone = new BacktraceElement(method, filename, line);
+        clone.sourceStart = sourceStart;
+        clone.sourceLength = sourceLength;
+        return clone;
     }
 
     public static void update(BacktraceElement backtrace, String method, String file, int line) {
         backtrace.method = method;
         backtrace.filename = file;
         backtrace.line = line;
+        backtrace.sourceStart = -1;
     }
 
     public String getFilename() {
@@ -55,4 +59,7 @@ public final class BacktraceElement implements Cloneable {
     public String method;
     public String filename;
     public int line;
+    /** Byte offset of the executing node in the source, or -1 if unknown. See SourceSpanInstr. */
+    public int sourceStart = -1;
+    public int sourceLength;
 }

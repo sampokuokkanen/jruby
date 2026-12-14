@@ -659,7 +659,7 @@ public abstract class IRScope implements ParseResult {
         Instr[] newInstructions = new Instr[length];
 
         for (int i = 0; i < length; i++) {
-            newInstructions[i] = instructions[i].clone(cloneInfo);
+            newInstructions[i] = CallBase.copySourceSpan(instructions[i], instructions[i].clone(cloneInfo));
         }
 
         return newInstructions;

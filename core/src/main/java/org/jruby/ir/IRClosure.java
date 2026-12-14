@@ -326,7 +326,7 @@ public class IRClosure extends IRScope {
         List<Instr> newInstrs = new ArrayList<>(interpreterContext.getInstructions().length);
 
         for (Instr i: interpreterContext.getInstructions()) {
-            newInstrs.add(i.clone(clonedII));
+            newInstrs.add(CallBase.copySourceSpan(i, i.clone(clonedII)));
         }
 
         clone.allocateInterpreterContext(newInstrs, interpreterContext.getTemporaryVariableCount(), interpreterContext.getFlags());

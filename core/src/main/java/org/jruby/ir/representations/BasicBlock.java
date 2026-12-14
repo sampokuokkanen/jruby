@@ -187,7 +187,7 @@ public class BasicBlock implements ExplicitVertexID, Comparable<BasicBlock> {
         boolean isClosureClone = info instanceof InlineCloneInfo && ((InlineCloneInfo) info).isClosure();
 
         for (Instr instr: instrs) {
-            Instr newInstr = instr.clone(info);
+            Instr newInstr = CallBase.copySourceSpan(instr, instr.clone(info));
             // Inlining clones the original CFG/BBs, and we want to maintain ipc since it is how
             // we find which instr we want (we clone original instr and ipc is our identity).
             //if (info instanceof SimpleCloneInfo && ((SimpleCloneInfo) info).shouldCloneIPC()) {
@@ -218,7 +218,7 @@ public class BasicBlock implements ExplicitVertexID, Comparable<BasicBlock> {
             initInstrs();
 
             for (Instr i: oldInstrs) {
-                instrs.add(i.clone(ii));
+                instrs.add(CallBase.copySourceSpan(i, i.clone(ii)));
             }
         }
 
@@ -230,7 +230,7 @@ public class BasicBlock implements ExplicitVertexID, Comparable<BasicBlock> {
         BasicBlock clonedBB = ii.getOrCreateRenamedBB(this);
 
         for (Instr i: getInstrs()) {
-            Instr clonedInstr = i.clone(ii);
+            Instr clonedInstr = CallBase.copySourceSpan(i, i.clone(ii));
             if (clonedInstr != null) {
                 clonedBB.addInstr(clonedInstr);
                 if (clonedInstr instanceof YieldInstr) {

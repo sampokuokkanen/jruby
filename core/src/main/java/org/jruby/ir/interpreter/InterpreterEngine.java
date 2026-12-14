@@ -17,7 +17,9 @@ import org.jruby.ir.instructions.CopyInstr;
 import org.jruby.ir.instructions.FrameNameCallInstr;
 import org.jruby.ir.instructions.Instr;
 import org.jruby.ir.instructions.JumpInstr;
+import org.jruby.ir.instructions.CallBase;
 import org.jruby.ir.instructions.LineNumberInstr;
+import org.jruby.ir.instructions.SourceSpanInstr;
 import org.jruby.ir.instructions.NonlocalReturnInstr;
 import org.jruby.ir.instructions.PopBlockFrameInstr;
 import org.jruby.ir.instructions.PushBlockFrameInstr;
@@ -298,6 +300,7 @@ public class InterpreterEngine {
     }
 
     protected static void processCall(ThreadContext context, Instr instr, Operation operation, DynamicScope currDynScope, StaticScope currScope, Object[] temp, IRubyObject self, String name) {
+        if (instr instanceof CallBase call && call.sourceStart >= 0) context.setSourceSpan(call.sourceStart, call.sourceLength);
         Object result;
 
         switch(operation) {
@@ -432,6 +435,10 @@ public class InterpreterEngine {
                     boolean covered = IRRuntimeHelpers.coverLine(context, currScope.getFile(), line.lineNumber);
                     if (covered && line.oneshot) line.coverage = false;
                 }
+                break;
+            case SOURCE_SPAN:
+                SourceSpanInstr span = (SourceSpanInstr) instr;
+                context.setSourceSpan(span.startOffset, span.length);
                 break;
             case TOGGLE_BACKTRACE:
                 context.setExceptionRequiresBacktrace(((ToggleBacktraceInstr) instr).requiresBacktrace());

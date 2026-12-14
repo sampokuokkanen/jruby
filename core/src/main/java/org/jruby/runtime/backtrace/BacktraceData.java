@@ -25,6 +25,8 @@ public class BacktraceData implements Serializable {
     private final boolean maskNative;
     private final boolean includeNonFiltered;
     private final boolean excludeInternal;
+    /** ThreadContext#jitSourceSpan when this backtrace was captured, or -1. */
+    private long jitSourceSpan = -1;
 
     public BacktraceData(Stream<StackWalker.StackFrame> stackStream, Stream<BacktraceElement> rubyTrace, boolean fullTrace, boolean rawTrace, boolean maskNative, boolean includeNonFiltered, boolean excludeInternal) {
         this.stackStream = stackStream;
@@ -48,6 +50,11 @@ public class BacktraceData implements Serializable {
     }
 
     public static final BacktraceData EMPTY = new BacktraceData(null);
+
+    public BacktraceData withJitSourceSpan(long jitSourceSpan) {
+        this.jitSourceSpan = jitSourceSpan;
+        return this;
+    }
 
     public final RubyStackTraceElement[] getBacktrace(Ruby runtime) {
         if (backtraceElements == null) {
@@ -97,6 +104,8 @@ public class BacktraceData implements Serializable {
 
         // the previously encountered frame, for condensing varargs and actual
         StackWalker.StackFrame previousElement = null;
+        // whether a Ruby (JIT'd or interpreted) frame was emitted yet; only the innermost one gets jitSourceSpan
+        boolean rubyFrameSeen = false;
         while (stackIter.hasNext()) {
             StackWalker.StackFrame element = stackIter.next();
 
@@ -144,6 +153,10 @@ public class BacktraceData implements Serializable {
 
                         // construct Ruby trace element
                         RubyStackTraceElement rubyElement = new RubyStackTraceElement(className, decodedName, filename, line, false, type);
+                        if (!rubyFrameSeen && jitSourceSpan >= 0) {
+                            rubyElement.withSourceSpan((int) (jitSourceSpan >>> 32), (int) jitSourceSpan);
+                        }
+                        rubyFrameSeen = true;
 
                         // add duplicate if masking native and previous frame was native (Kernel#caller)
                         if (maskNative && dupFrame) {
@@ -224,7 +237,9 @@ public class BacktraceData implements Serializable {
                     filename = TraceType.maskInternalFiles(filename);
                 }
 
-                RubyStackTraceElement rubyElement = new RubyStackTraceElement("RUBY", translatedName, filename, rubyFrame.line + 1, false, frameType);
+                RubyStackTraceElement rubyElement = new RubyStackTraceElement("RUBY", translatedName, filename, rubyFrame.line + 1, false, frameType)
+                        .withSourceSpan(rubyFrame.sourceStart, rubyFrame.sourceLength);
+                rubyFrameSeen = true;
 
                 // dup if masking native and previous frame was native
                 if (maskNative && dupFrame) {

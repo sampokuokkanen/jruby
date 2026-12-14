@@ -296,7 +296,7 @@ public class TraceType {
          */
         public BacktraceData getBacktraceData(ThreadContext context) {
             return WALKER.walk(Thread.currentThread().getStackTrace(), stream -> {
-                BacktraceData data = getBacktraceData(context, stream);
+                BacktraceData data = getBacktraceData(context, stream).withJitSourceSpan(context.jitSourceSpan);
 
                 context.runtime.incrementBacktraceCount();
                 if (RubyInstanceConfig.LOG_BACKTRACES) {

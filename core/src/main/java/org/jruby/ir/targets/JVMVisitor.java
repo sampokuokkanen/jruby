@@ -638,7 +638,14 @@ public class JVMVisitor extends IRVisitor {
         if (DEBUG) { // debug will skip emitting actual file line numbers
             jvmAdapter().line(++jvmMethod().ipc);
         }
+        if (instr instanceof CallBase call && call.sourceStart >= 0) emitJitSourceSpan(call.sourceStart, call.sourceLength);
         instr.visit(this);
+    }
+
+    private void emitJitSourceSpan(int start, int length) {
+        jvmMethod().loadContext();
+        jvmAdapter().ldc(((long) start << 32) | (length & 0xFFFFFFFFL));
+        jvmAdapter().putfield(p(ThreadContext.class), "jitSourceSpan", ci(long.class));
     }
 
     public void visit(Operand operand) {
@@ -1902,6 +1909,11 @@ public class JVMVisitor extends IRVisitor {
         jvmMethod().getConstantCompiler().lexicalSearchConst(lexicalsearchconstinstr.getId(), lexicalsearchconstinstr.getName().getBytes());
 
         jvmStoreLocal(lexicalsearchconstinstr.getResult());
+    }
+
+    @Override
+    public void SourceSpanInstr(SourceSpanInstr sourcespaninstr) {
+        emitJitSourceSpan(sourcespaninstr.startOffset, sourcespaninstr.length);
     }
 
     @Override

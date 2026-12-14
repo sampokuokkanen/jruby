@@ -45,6 +45,28 @@ public abstract class CallBase extends NOperandInstr implements ClosureAccepting
     private transient Set<FrameField> frameReads;
     private transient Set<FrameField> frameWrites;
 
+    /**
+     * Source span (byte offset and length) of the node owning this call, or -1 if not recorded. Recorded by the
+     * Prism builder when error_highlight is enabled; stored into the frame (interpreter) or ThreadContext (JIT)
+     * right before dispatch, for Thread::Backtrace::Location#syntax_tree.
+     */
+    public int sourceStart = -1;
+    public int sourceLength;
+
+    public void setSourceSpan(int start, int length) {
+        this.sourceStart = start;
+        this.sourceLength = length;
+    }
+
+    /** Carry the source span over when an instruction is cloned or replaced. Returns {@code to}. */
+    public static <T extends Instr> T copySourceSpan(Instr from, T to) {
+        if (from instanceof CallBase fromCall && to instanceof CallBase toCall) {
+            toCall.sourceStart = fromCall.sourceStart;
+            toCall.sourceLength = fromCall.sourceLength;
+        }
+        return to;
+    }
+
     // main constructor
     protected CallBase(IRScope scope, Operation op, CallType callType, RubySymbol name, Operand receiver,
                        Operand[] args, Operand closure, int flags, boolean potentiallyRefined) {

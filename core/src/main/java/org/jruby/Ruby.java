@@ -601,7 +601,12 @@ public final class Ruby implements Constantizable {
         if (!this.config.isDisableGems()) {
             Define.defineModule(context, "Gem");
             if (!this.config.isDisableErrorHighlight()) {
-                warnings.warn("ErrorHighlight does not currently support JRuby and will not be loaded");
+                // Thread::Backtrace::Location#syntax_tree needs source spans, which only the Prism builder records
+                if (Options.PARSER_PRISM.load() || Options.PARSER_WASM.load()) {
+                    Define.defineModule(context, "ErrorHighlight");
+                } else {
+                    warnings.warn("ErrorHighlight requires the Prism parser (-Xparser.prism) and will not be loaded");
+                }
             }
             if (!this.config.isDisableDidYouMean()) Define.defineModule(context, "DidYouMean");
             if (!this.config.isDisableSyntaxSuggest()) Define.defineModule(context, "SyntaxSuggest");

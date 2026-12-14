@@ -19,6 +19,8 @@ public class RubyStackTraceElement implements java.io.Serializable {
     private final int    lineNumber;
     private final boolean binding;
     private final FrameType frameType;
+    private int sourceStart = -1;
+    private int sourceLength;
 
     public RubyStackTraceElement(StackTraceElement element) {
         this.className = element.getClassName();
@@ -70,6 +72,21 @@ public class RubyStackTraceElement implements java.io.Serializable {
 
     public final FrameType getFrameType() {
         return frameType;
+    }
+
+    /** @return byte offset in the source of the node executing in this frame, or -1 if unknown */
+    public final int getSourceStart() {
+        return sourceStart;
+    }
+
+    public final int getSourceLength() {
+        return sourceLength;
+    }
+
+    public final RubyStackTraceElement withSourceSpan(int start, int length) {
+        this.sourceStart = start;
+        this.sourceLength = length;
+        return this;
     }
 
     private transient StackTraceElement element;

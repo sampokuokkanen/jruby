@@ -15,6 +15,12 @@ else
   end if defined?(DidYouMean)
 
   begin
+    require 'error_highlight'
+  rescue LoadError
+    warn "`error_highlight' was not loaded."
+  end if defined?(ErrorHighlight)
+
+  begin
     require 'syntax_suggest/core_ext'
   rescue LoadError
     warn "`syntax_suggest' was not loaded."

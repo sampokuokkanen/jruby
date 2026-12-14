@@ -27,6 +27,10 @@ import org.jruby.ir.builder.LazyMethodDefinition;
 import org.jruby.ir.builder.StringStyle;
 import org.jruby.ir.instructions.AsStringInstr;
 import org.jruby.ir.instructions.AttrAssignInstr;
+import org.jruby.ir.instructions.SourceSpanInstr;
+import org.jruby.ir.instructions.InheritanceSearchConstInstr;
+import org.jruby.ir.instructions.LexicalSearchConstInstr;
+import org.jruby.ir.instructions.CallBase;
 import org.jruby.ir.instructions.BNEInstr;
 import org.jruby.ir.instructions.BNilInstr;
 import org.jruby.ir.instructions.BlockGivenInstr;
@@ -143,6 +147,12 @@ import static org.jruby.util.RubyStringBuilder.str;
 import static org.jruby.util.StringSupport.CR_UNKNOWN;
 
 public class IRBuilderPrism extends IRBuilder<Node, DefNode, WhenNode, RescueNode, ConstantPathNode, HashPatternNode> {
+    /** Innermost node being built, which owns the calls added while building it. */
+    private Node spanNode;
+
+    /** Source spans cost a little at runtime, so they are only recorded when error_highlight will use them. */
+    private final boolean recordSourceSpans;
+
     byte[] source;
     Source nodeSource;
     StaticScope staticScope;
@@ -154,6 +164,8 @@ public class IRBuilderPrism extends IRBuilder<Node, DefNode, WhenNode, RescueNod
 
     public IRBuilderPrism(IRManager manager, IRScope scope, IRBuilder parent, IRBuilder variableBuilder, Encoding encoding) {
         super(manager, scope, parent, variableBuilder, encoding);
+
+        recordSourceSpans = !manager.getRuntime().getInstanceConfig().isDisableErrorHighlight();
 
         if (parent != null) {
             source = ((IRBuilderPrism) parent).source;
@@ -212,6 +224,41 @@ public class IRBuilderPrism extends IRBuilder<Node, DefNode, WhenNode, RescueNod
      */
     protected Operand build(Variable result, Node node) {
         if (node == null) return nil();
+
+        // The innermost node being built owns the calls it adds; see addInstr and SourceSpanInstr.
+        Node savedSpanNode = spanNode;
+        spanNode = node;
+        try {
+            return buildNode(result, node);
+        } finally {
+            spanNode = savedSpanNode;
+        }
+    }
+
+    /**
+     * Before each instruction which can raise an exception error_highlight can point at, record the span of the
+     * node which owns it, so Thread::Backtrace::Location#syntax_tree can find that node again.
+     */
+    @Override
+    public void addInstr(Instr instr) {
+        if (recordSourceSpans && spanNode != null) {
+            if (instr instanceof CallBase call) {
+                call.setSourceSpan(spanNode.startOffset, spanNode.length);
+            } else if (isConstantLookup(instr)) {
+                super.addInstr(new SourceSpanInstr(spanNode.startOffset, spanNode.length));
+            }
+        }
+        super.addInstr(instr);
+    }
+
+    private static boolean isConstantLookup(Instr instr) {
+        return instr instanceof SearchConstInstr ||
+                instr instanceof LexicalSearchConstInstr ||
+                instr instanceof InheritanceSearchConstInstr ||
+                instr instanceof SearchModuleForConstInstr;
+    }
+
+    private Operand buildNode(Variable result, Node node) {
 
         if (node.hasNewLineFlag()) determineIfWeNeedLineNumber(getLine(node), true, false, node instanceof DefNode);
 

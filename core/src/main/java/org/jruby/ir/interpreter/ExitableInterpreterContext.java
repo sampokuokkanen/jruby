@@ -180,6 +180,7 @@ public class ExitableInterpreterContext extends InterpreterContext {
                 case COPY:
                 case COVER_METHOD:
                 case LINE_NUM:
+                case SOURCE_SPAN:
                 case LOAD_IMPLICIT_CLOSURE:
                 case LOAD_FRAME_CLOSURE:
                 case RECV_KW:
@@ -207,6 +208,7 @@ public class ExitableInterpreterContext extends InterpreterContext {
                 case COPY:
                 case COVER_METHOD:
                 case LINE_NUM:
+                case SOURCE_SPAN:
                 case LOAD_IMPLICIT_CLOSURE:
                 case LOAD_FRAME_CLOSURE:
                 case RECV_KW:
@@ -247,6 +249,7 @@ public class ExitableInterpreterContext extends InterpreterContext {
                 case COPY:
                 case COVER_METHOD:
                 case LINE_NUM:
+                case SOURCE_SPAN:
                 case LOAD_IMPLICIT_CLOSURE:
                 case LOAD_FRAME_CLOSURE:
                 case RECV_KW:
@@ -289,6 +292,7 @@ public class ExitableInterpreterContext extends InterpreterContext {
                 case COPY:
                 case COVER_METHOD:
                 case LINE_NUM:
+                case SOURCE_SPAN:
                 case LOAD_IMPLICIT_CLOSURE:
                 case LOAD_FRAME_CLOSURE:
                 case RECV_KW:
@@ -329,6 +333,7 @@ public class ExitableInterpreterContext extends InterpreterContext {
                 case COPY:
                 case COVER_METHOD:
                 case LINE_NUM:
+                case SOURCE_SPAN:
                 case LOAD_IMPLICIT_CLOSURE:
                 case LOAD_FRAME_CLOSURE:
                 case RECV_KW:

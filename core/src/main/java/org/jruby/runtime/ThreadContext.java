@@ -776,7 +776,27 @@ public final class ThreadContext {
     }
 
     public void setLine(int line) {
-        backtrace[backtraceIndex].line = line;
+        BacktraceElement b = backtrace[backtraceIndex];
+        b.line = line;
+        b.sourceStart = -1;
+    }
+
+    /**
+     * Record the source span (byte offset and length) of the node currently executing in this frame.
+     * Reset by {@link #setLine(int)} and when the frame is pushed.
+     */
+    /**
+     * Source span of the last SourceSpanInstr executed by JIT-compiled code, packed as (start << 32 | length),
+     * or -1. JIT'd frames have no BacktraceElement, so this is attributed to the innermost Ruby frame when a
+     * backtrace is captured, if that frame is JIT'd. Thread::Backtrace::Location#syntax_tree checks the
+     * resulting node covers the frame's line, so a stale value does not produce a wrong node.
+     */
+    public long jitSourceSpan = -1;
+
+    public void setSourceSpan(int start, int length) {
+        BacktraceElement b = backtrace[backtraceIndex];
+        b.sourceStart = start;
+        b.sourceLength = length;
     }
 
     public void setFileAndLine(String file, int line) {
