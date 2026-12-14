@@ -1448,9 +1448,15 @@ public abstract class InvokeSite extends MutableCallSite {
 
         result = MethodHandles.guardWithTest(test.handle(), target, fallback);
 
-        // wrap in switchpoints for mutation invalidation
-        for (SwitchPoint switchPoint : switchPoints) {
-            result = switchPoint.guardWithTest(result, fallback);
+        // Wrap in switchpoints for mutation invalidation. A single guard over all
+        // switchpoints keeps the hot path to one test instead of one per module.
+        if (switchPoints.length == 1) {
+            result = switchPoints[0].guardWithTest(result, fallback);
+        } else if (switchPoints.length > 1) {
+            MethodHandle invalidationTest = MethodHandles.dropArguments(
+                    MethodHandles.insertArguments(ANY_SWITCHPOINT_INVALID, 0, (Object) switchPoints),
+                    0, result.type().parameterArray());
+            result = MethodHandles.guardWithTest(invalidationTest, result, fallback);
         }
 
         tracker.addType(testClass.id);
@@ -1617,6 +1623,14 @@ public abstract class InvokeSite extends MutableCallSite {
         return object instanceof RubyFixnum;
     }
 
+    @JIT
+    public static boolean anySwitchPointInvalid(SwitchPoint[] switchPoints) {
+        for (SwitchPoint switchPoint : switchPoints) {
+            if (switchPoint.hasBeenInvalidated()) return true;
+        }
+        return false;
+    }
+
     public String toString() {
         return getClass().getName() + "[name=" + name() + ",arity=" + arity + ",type=" + type() + ",file=" + file + ",line=" + line + ']';
     }
@@ -1628,4 +1642,8 @@ public abstract class InvokeSite extends MutableCallSite {
     private static final MethodHandle TEST_FIXNUM = Binder
             .from(boolean.class, Object.class)
             .invokeStaticQuiet(LOOKUP, InvokeSite.class, "testFixnum");
+
+    private static final MethodHandle ANY_SWITCHPOINT_INVALID = Binder
+            .from(boolean.class, SwitchPoint[].class)
+            .invokeStaticQuiet(LOOKUP, InvokeSite.class, "anySwitchPointInvalid");
 }
