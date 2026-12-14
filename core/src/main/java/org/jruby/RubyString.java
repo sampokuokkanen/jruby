@@ -3186,7 +3186,7 @@ public class RubyString extends RubyObject implements CharSequence, EncodingCapa
         int range = begin + len;
         byte[] bytes = value.getUnsafeBytes();
         Encoding enc = value.getEncoding();
-        final Matcher matcher = prepared.matcher(bytes, begin, range);
+        final Matcher matcher = prepared.matcher(bytes, begin, range, regexp.getRegexpTimeout(context));
 
         if (RubyRegexp.matcherSearch(context, matcher, begin, range, Option.NONE) >= 0) {
             RubyMatchData match = RubyRegexp.createMatchData(context, this, matcher, pattern);
@@ -3280,7 +3280,7 @@ public class RubyString extends RubyObject implements CharSequence, EncodingCapa
 
         int begin = value.getBegin();
         int range = begin + value.getRealSize();
-        final Matcher matcher = prepared.matcher(value.getUnsafeBytes(), begin, range);
+        final Matcher matcher = prepared.matcher(value.getUnsafeBytes(), begin, range, regexp.getRegexpTimeout(context));
 
         if (RubyRegexp.matcherSearch(context, matcher, begin, range, Option.NONE) >= 0) {
             RubyMatchData match = RubyRegexp.createMatchData(context, this, matcher, pattern);
@@ -3464,7 +3464,7 @@ public class RubyString extends RubyObject implements CharSequence, EncodingCapa
         int beg;
         if (regexp != null) {
             pattern = regexp.getPattern(context);
-            matcher = regexp.preparePattern(context, this).matcher(spBytes, spBeg, spBeg + spLen);
+            matcher = regexp.preparePattern(context, this).matcher(spBytes, spBeg, spBeg + spLen, regexp.getRegexpTimeout(context));
             patternLen = 0;
             patternEnc = null;
             beg = RubyRegexp.matcherSearch(context, matcher, spBeg, spBeg + spLen, Option.NONE);

@@ -20,6 +20,16 @@ describe "Regexp.timeout" do
     }.should.raise(Regexp::TimeoutError, "regexp match timeout")
   end
 
+  it "raises Regexp::TimeoutError after global timeout elapsed in String methods" do
+    Regexp.timeout = 0.001
+    string = "a" * 1000000 + "x"
+    regexp = /^(a*)*$/
+
+    -> { string.sub(regexp, "x") }.should.raise(Regexp::TimeoutError, "regexp match timeout")
+    -> { string.gsub(regexp, "x") }.should.raise(Regexp::TimeoutError, "regexp match timeout")
+    -> { string.start_with?(regexp) }.should.raise(Regexp::TimeoutError, "regexp match timeout")
+  end
+
   it "raises Regexp::TimeoutError after timeout keyword value elapsed" do
     Regexp.timeout = 3 # This should be ignored
     Regexp.timeout.should == 3

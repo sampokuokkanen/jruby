@@ -1205,7 +1205,7 @@ public class RubyRegexp extends RubyObject implements ReOptions, EncodingCapable
     }
 
     // float s in ns
-    private long getRegexpTimeout(ThreadContext context) {
+    public long getRegexpTimeout(ThreadContext context) {
         IRubyObject timeout = this.timeout;
         if (timeout != null && timeout.isNil()) return -1; // local override to ignore global timeout.
         if (timeout == null) timeout = context.runtime.getRubyTimeout();
@@ -1231,7 +1231,8 @@ public class RubyRegexp extends RubyObject implements ReOptions, EncodingCapable
         final int beg = strBL.begin();
         final Regex reg = preparePattern(context, str);
 
-        final Matcher matcher = reg.matcher(strBL.unsafeBytes(), beg, beg + strBL.realSize());
+        final long timeout = getRegexpTimeout(context);
+        final Matcher matcher = reg.matcher(strBL.unsafeBytes(), beg, beg + strBL.realSize(), timeout);
 
         try {
             int result = matcherMatch(context, matcher, beg, beg + strBL.realSize(), RE_OPTION_NONE);
