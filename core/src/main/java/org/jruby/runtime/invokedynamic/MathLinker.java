@@ -134,10 +134,18 @@ public class MathLinker {
             Binder
                     .from(methodType(long.class, IRubyObject.class))
                     .invokeStaticQuiet(lookup(), MathLinker.class, "fixnumValue");
+    private static final MethodHandle FLOAT_VALUE =
+            Binder
+                    .from(methodType(double.class, IRubyObject.class))
+                    .invokeStaticQuiet(lookup(), MathLinker.class, "floatValue");
+    private static final MethodHandle FLOATS_TEST =
+            Binder
+                    .from(methodType(boolean.class, ThreadContext.class, IRubyObject.class, IRubyObject.class, IRubyObject.class))
+                    .invokeStaticQuiet(lookup(), MathLinker.class, "floatsTest");
 
     // An operator site like a + b, where the argument is not a literal. The first call binds the site: to the
-    // fixnum_op_* method for the operator if both operands are Fixnums and the operator is the builtin one, or to a
-    // normal call site otherwise.
+    // fixnum_op_* or float_op_* method for the operator if both operands are Fixnums or Floats and the operator
+    // is the builtin one, or to a normal call site otherwise.
     public static CallSite fixnumBinaryOperatorBootstrap(Lookup lookup, String name, MethodType type, int flags, String file, int line) {
         String operator = JavaNameMangler.demangleMethodName(StringSupport.split(name, ':').get(1));
         JRubyCallSite site = new JRubyCallSite(lookup, type, CallType.NORMAL, file, line, operator);
@@ -154,11 +162,11 @@ public class MathLinker {
 
         RubyModule.SwitchPointCacheEntry entry = searchWithCache(operator, caller, self.getMetaClass(), site);
 
-        if (!(self instanceof RubyFixnum) || !(arg instanceof RubyFixnum) || entry == null || !entry.method.isBuiltin()) {
+        if (entry == null || !entry.method.isBuiltin()) {
             target = fallback;
 
-            if (LOG_BINDING) LOG.debug(operator + "\tFixnum binary operation at site #" + site.siteID + " (" + site.file() + ":" + site.line() + ") bound to normal invocation");
-        } else {
+            if (LOG_BINDING) LOG.debug(operator + "\tBinary operation at site #" + site.siteID + " (" + site.file() + ":" + site.line() + ") bound to normal invocation");
+        } else if (self instanceof RubyFixnum && arg instanceof RubyFixnum && MethodIndex.hasFastFixnumOps(operator)) {
             String name = "fixnum_" + MethodIndex.getFastFixnumOpsMethod(operator);
 
             target = lookup().findStatic(MathLinker.class, name, methodType(IRubyObject.class, ThreadContext.class, IRubyObject.class, IRubyObject.class, long.class));
@@ -171,6 +179,23 @@ public class MathLinker {
             }
 
             if (LOG_BINDING) LOG.debug(name + "\tFixnum binary operation at site #" + site.siteID + " (" + site.file() + ":" + site.line() + ") bound directly");
+        } else if (self instanceof RubyFloat && arg instanceof RubyFloat && MethodIndex.hasFastFloatOps(operator)) {
+            String name = "float_" + MethodIndex.getFastFloatOpsMethod(operator);
+
+            target = lookup().findStatic(MathLinker.class, name, methodType(IRubyObject.class, ThreadContext.class, IRubyObject.class, IRubyObject.class, double.class));
+            target = filterArguments(target, 3, FLOAT_VALUE);
+            target = guardWithTest(FLOATS_TEST, target, fallback);
+            MethodHandle relink = relinkOrFallback(site, insertArguments(FIXNUM_BINARY_OPERATOR, 4, site, flags), fallback);
+
+            for (SwitchPoint switchPoint : entry.switchPoints) {
+                target = switchPoint.guardWithTest(target, relink);
+            }
+
+            if (LOG_BINDING) LOG.debug(name + "\tFloat binary operation at site #" + site.siteID + " (" + site.file() + ":" + site.line() + ") bound directly");
+        } else {
+            target = fallback;
+
+            if (LOG_BINDING) LOG.debug(operator + "\tBinary operation at site #" + site.siteID + " (" + site.file() + ":" + site.line() + ") bound to normal invocation");
         }
 
         site.setTarget(target);
@@ -189,6 +214,14 @@ public class MathLinker {
 
     static long fixnumValue(IRubyObject fixnum) {
         return ((RubyFixnum) fixnum).getValue();
+    }
+
+    static double floatValue(IRubyObject flote) {
+        return ((RubyFloat) flote).getValue();
+    }
+
+    static boolean floatsTest(ThreadContext context, IRubyObject caller, IRubyObject self, IRubyObject arg) {
+        return self instanceof RubyFloat && arg instanceof RubyFloat;
     }
 
     public static CallSite floatOperatorBootstrap(Lookup lookup, String name, MethodType type, double value, int callType, String file, int line) throws NoSuchMethodException, IllegalAccessException {
