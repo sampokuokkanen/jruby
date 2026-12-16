@@ -353,8 +353,8 @@ public class JavaNameMangler {
             case METACLASS_MARKER: return FrameType.METACLASS;
             case METHOD_MARKER:    return FrameType.METHOD;
             case BLOCK_MARKER:     return FrameType.BLOCK;
-            case CLASS_MARKER:     return FrameType.MODULE;
-            case MODULE_MARKER:    return FrameType.CLASS;
+            case CLASS_MARKER:     return FrameType.CLASS;
+            case MODULE_MARKER:    return FrameType.MODULE;
         }
         throw new IllegalStateException("unknown encoded method type '" + type);
 

@@ -471,6 +471,15 @@ modes.each do |mode|
       end
     end
 
+    it "labels class and module bodies in backtraces" do
+      run("class CompilerSpecLabelClass; caller_locations(0, 1)[0].label; end") do |result|
+        expect(result).to eq "<class:CompilerSpecLabelClass>"
+      end
+      run("module CompilerSpecLabelModule; caller_locations(0, 1)[0].label; end") do |result|
+        expect(result).to eq "<module:CompilerSpecLabelModule>"
+      end
+    end
+
     it "compiles loops with flow control" do
       # some loop flow control tests
       run("a = true; b = while a; a = false; break; end; b") {|result| expect(result).to be_nil }
