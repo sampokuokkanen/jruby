@@ -2964,6 +2964,7 @@ public class RubyModule extends RubyObject {
         if (!block.isGiven()) throw argumentError(context, "tried to create Proc object without a block");
 
         if ("initialize".equals(name.idString())) visibility = PRIVATE;
+        Visibility methodVisibility = instanceMethodVisibility(visibility);
 
         // If we know it comes from IR we can convert this directly to a method and
         // avoid overhead of invoking it as a block
@@ -2976,17 +2977,23 @@ public class RubyModule extends RubyObject {
                 // Ask closure to give us a method equivalent.
                 IRMethod method = closure.convertToMethod(name.getBytes());
                 if (method != null) {
-                    var newMethod = new DefineMethodMethod(method, visibility, this, context.getFrameBlock());
+                    var newMethod = new DefineMethodMethod(method, methodVisibility, this, context.getFrameBlock());
                     Helpers.addInstanceMethod(this, name, newMethod, visibility, context);
                     return name;
                 }
             }
         }
 
-        var newMethod = createProcMethod(context.runtime, name.idString(), visibility, block);
+        var newMethod = createProcMethod(context.runtime, name.idString(), methodVisibility, block);
         Helpers.addInstanceMethod(this, name, newMethod, visibility, context);
 
         return name;
+    }
+
+    // module_function makes the instance method private;
+    // Helpers.addInstanceMethod adds the public singleton copy
+    private static Visibility instanceMethodVisibility(Visibility visibility) {
+        return visibility == MODULE_FUNCTION ? PRIVATE : visibility;
     }
 
     @JRubyMethod(name = "define_method", reads = VISIBILITY)
@@ -3001,12 +3008,13 @@ public class RubyModule extends RubyObject {
         DynamicMethod newMethod;
 
         if ("initialize".equals(name.idString())) visibility = PRIVATE;
+        Visibility methodVisibility = instanceMethodVisibility(visibility);
 
         if (context.runtime.getProc().isInstance(arg1)) {
             // double-testing args.length here, but it avoids duplicating the proc-setup code in two places
             RubyProc proc = (RubyProc)arg1;
 
-            newMethod = createProcMethod(context.runtime, name.idString(), visibility, proc.getBlock());
+            newMethod = createProcMethod(context.runtime, name.idString(), methodVisibility, proc.getBlock());
         } else if (arg1 instanceof AbstractRubyMethod) {
             AbstractRubyMethod method = (AbstractRubyMethod)arg1;
 
@@ -3014,7 +3022,7 @@ public class RubyModule extends RubyObject {
 
             newMethod = method.getMethod().dup();
             newMethod.setImplementationClass(this);
-            newMethod.setVisibility(visibility);
+            newMethod.setVisibility(methodVisibility);
         } else {
             throw typeError(context, arg1, "Proc/Method/UnboundMethod");
         }

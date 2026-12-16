@@ -354,5 +354,22 @@ describe "Module#module_function as a toggle (no arguments) in a Module body" do
         m.respond_to?(:test2).should == true
       end
     end
+
+    it "makes the instance methods private" do
+      module_with_method = Module.new do
+        def test1; end
+      end
+
+      m = Module.new do
+        module_function
+        define_method :test2 do; end
+        define_method :test3, module_with_method.instance_method(:test1)
+        define_method :test4, proc {}
+      end
+
+      m.private_instance_methods(false).sort.should == [:test2, :test3, :test4]
+      m.public_instance_methods(false).should == []
+      -> { Object.new.extend(m).test2 }.should raise_error(NoMethodError)
+    end
   end
 end
