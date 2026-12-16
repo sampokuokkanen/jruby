@@ -46,16 +46,19 @@ describe "BasicSocket#read" do
   end
 end
 
-describe "BasicSocket#read on a stream socket that is not connected" do
-  platform_is :linux do
+platform_is_not :windows do
+  describe "BasicSocket#read on a stream socket that is not connected" do
     SocketSpecs.each_ip_protocol do |family|
+      before :each do
+        @socket = Socket.new(family, :STREAM)
+      end
+
+      after :each do
+        @socket.close
+      end
+
       it "raises Errno::ENOTCONN" do
-        socket = Socket.new(family, :STREAM)
-        begin
-          -> { socket.read(1) }.should.raise(Errno::ENOTCONN)
-        ensure
-          socket.close
-        end
+        -> { @socket.read(1) }.should.raise(Errno::ENOTCONN)
       end
     end
   end

@@ -157,9 +157,9 @@ public class PosixShim {
             // FIXME: inefficient to recreate ByteBuffer every time
             ByteBuffer buffer = ByteBuffer.wrap(target, offset, length);
             return performRead(fd, buffer, nonblock);
-        } catch (Exception e) {
+        } catch (IOException | NotYetConnectedException e) {
+            // Not Exception: a stream written in Ruby can raise or throw, and that must propagate.
             setErrno(Helpers.errnoFromException(e));
-            error = e;
             return -1;
         }
     }
@@ -173,9 +173,9 @@ public class PosixShim {
             buffer.position(offset);
             buffer.limit(offset + length);
             return performRead(fd, buffer, nonblock);
-        } catch (Exception e) {
+        } catch (IOException | NotYetConnectedException e) {
+            // Not Exception: a stream written in Ruby can raise or throw, and that must propagate.
             setErrno(Helpers.errnoFromException(e));
-            error = e;
             return -1;
         }
     }

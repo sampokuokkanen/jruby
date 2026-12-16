@@ -73,16 +73,43 @@ describe "BasicSocket#read_nonblock" do
   end
 end
 
-describe "BasicSocket#read_nonblock on a stream socket that is not connected" do
-  platform_is :linux do
+platform_is_not :windows do
+  describe "BasicSocket#read_nonblock on a stream socket that is not connected" do
     SocketSpecs.each_ip_protocol do |family|
+      before :each do
+        @socket = Socket.new(family, :STREAM)
+      end
+
+      after :each do
+        @socket.close
+      end
+
       it "raises Errno::ENOTCONN" do
-        socket = Socket.new(family, :STREAM)
-        begin
-          -> { socket.read_nonblock(1) }.should.raise(Errno::ENOTCONN)
-        ensure
-          socket.close
-        end
+        -> { @socket.read_nonblock(1) }.should.raise(Errno::ENOTCONN)
+      end
+
+      it "raises Errno::ENOTCONN with exception: false" do
+        -> { @socket.read_nonblock(1, exception: false) }.should.raise(Errno::ENOTCONN)
+      end
+    end
+  end
+
+  describe "BasicSocket#read_nonblock after the peer resets the connection" do
+    SocketSpecs.each_ip_protocol do |family, ip_address|
+      before :each do
+        @client = SocketSpecs.reset_connection(ip_address)
+      end
+
+      after :each do
+        @client.close
+      end
+
+      it "raises Errno::ECONNRESET" do
+        -> { @client.read_nonblock(1) }.should.raise(Errno::ECONNRESET)
+      end
+
+      it "raises Errno::ECONNRESET with exception: false" do
+        -> { @client.read_nonblock(1, exception: false) }.should.raise(Errno::ECONNRESET)
       end
     end
   end

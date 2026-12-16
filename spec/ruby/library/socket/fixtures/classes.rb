@@ -91,6 +91,20 @@ module SocketSpecs
     error
   end
 
+  # Returns a connected TCPSocket whose peer has reset the connection
+  def self.reset_connection(ip_address)
+    server = TCPServer.new(ip_address, 0)
+    client = TCPSocket.new(ip_address, server.addr[1])
+    peer = server.accept
+    peer.setsockopt(Socket::Option.linger(true, 0))
+    peer.close
+    # Wait for the reset to arrive, so that a nonblocking read sees it
+    IO.select([client], nil, nil, TIME_TOLERANCE) or raise "connection was not reset"
+    client
+  ensure
+    server&.close
+  end
+
   # TCPServer echo server accepting one connection
   class SpecTCPServer
     attr_reader :hostname, :port

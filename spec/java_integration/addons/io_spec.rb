@@ -12,6 +12,43 @@ describe "Ruby IO" do
     expect(io.read(5)).to eq("12345")
   end
 
+  describe "reading from a java.io.InputStream implemented in Ruby" do
+    let(:stream_class) do
+      Class.new(java.io.InputStream) do
+        def initialize(&block)
+          super()
+          @block = block
+        end
+
+        def read(*)
+          @block.call
+        end
+      end
+    end
+
+    [:read, :readpartial, :sysread].each do |method|
+      it "propagates a Ruby exception through IO##{method}" do
+        io = stream_class.new { raise ArgumentError, "from stream" }.to_io
+        expect { io.public_send(method, 5) }.to raise_error(ArgumentError, "from stream")
+      end
+
+      it "propagates a throw through IO##{method}" do
+        io = stream_class.new { throw :done, 42 }.to_io
+        expect(catch(:done) { io.public_send(method, 5) }).to eq(42)
+      end
+
+      it "raises SystemCallError for an IOException with no known errno in IO##{method}" do
+        io = stream_class.new { raise java.io.IOException.new("from stream") }.to_io
+        expect { io.public_send(method, 5) }.to raise_error(SystemCallError)
+      end
+
+      it "raises Errno::EPIPE for a java.io.EOFException in IO##{method}" do
+        io = stream_class.new { raise java.io.EOFException.new }.to_io
+        expect { io.public_send(method, 5) }.to raise_error(Errno::EPIPE)
+      end
+    end
+  end
+
   it "rewinds a java.io.ByteArrayInputStream" do
     io = java.io.ByteArrayInputStream.new(input_number.to_java_bytes).to_io
     expect(io.class).to eq(IO)
